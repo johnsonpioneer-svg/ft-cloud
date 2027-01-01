@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FT Cloud Spike</title>
+<style>body{font:16px system-ui,sans-serif;margin:16px;max-width:640px}button{font:inherit;padding:10px 14px;margin:4px 4px 4px 0}pre{background:#eee;padding:8px;white-space:pre-wrap}h2{margin:18px 0 4px}input{width:100%;font:inherit;padding:8px;box-sizing:border-box}</style></head><body>
+<h1>FT Cloud Spike</h1><p>Stage 0 device checks. No family data on this page.</p>
+<h2>1. Cross-site call and speed</h2><button id="b1">Run 5 Pings</button><pre id="o1">Not run</pre>
+<h2>2. Stay Signed In</h2><button id="b2">Sign In (Test)</button><button id="b3">Check Token</button><pre id="o2">Not run</pre>
+<h2>3. Offline Open</h2><p>Open this page once online, then switch on aeroplane mode and reload it.</p><pre id="o3">Checking</pre>
+<h2>4. Drive Link</h2><input id="u" placeholder="Paste a Drive share link"><button id="b4">Show PDF or Video</button><div id="o4"></div>
+<script>
+var URL_='https://script.google.com/macros/s/AKfycbyWKkPl4me2IjRmoswN97jUehLa5098yqiP4tmNzPwscZcXv_RKAl4AoAMYKXqukMH6/exec';
+function $(i){return document.getElementById(i)}
+function call(o){var t=performance.now();return fetch(URL_,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)}).then(function(r){return r.json()}).then(function(j){j.ms=Math.round(performance.now()-t);return j})}
+$('b1').onclick=async function(){var out=[],tot=0;$('o1').textContent='Running';try{for(var i=0;i<5;i++){var j=await call({op:'ping',echo:i});out.push(j.ms+' ms');tot+=j.ms;var last=j.lagos}$('o1').textContent='PASS. Server time '+last+'. Calls: '+out.join(', ')+'. Average '+Math.round(tot/5)+' ms'}catch(e){$('o1').textContent='FAIL: '+e}};
+$('b2').onclick=async function(){try{var j=await call({op:'hello'});localStorage.setItem('ftspike',j.token);$('o2').textContent='Token saved on this device. Close the page fully, reopen, press Check Token.'}catch(e){$('o2').textContent='FAIL: '+e}};
+$('b3').onclick=async function(){try{var t=localStorage.getItem('ftspike');if(!t){$('o2').textContent='FAIL: no token kept on this device';return}var j=await call({op:'whoami',token:t});$('o2').textContent=j.ok?'PASS: still signed in':'FAIL: server rejected token'}catch(e){$('o2').textContent='FAIL: '+e}};
+$('b4').onclick=function(){var m=$('u').value.match(/[-\w]{25,}/);if(!m){$('o4').textContent='No file id found';return}$('o4').innerHTML='<iframe src="https://drive.google.com/file/d/'+m[0]+'/preview" style="width:100%;height:420px;border:0"></iframe>'};
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(function(){$('o3').textContent='Offline helper installed. Now test offline.'}).catch(function(e){$('o3').textContent='FAIL: '+e})}else{$('o3').textContent='FAIL: no offline support'}
+</script></body></html>
