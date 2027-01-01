@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FT Cloud Checks, Stage 2</title>
+<style>body{font:15px system-ui,sans-serif;margin:16px;max-width:760px}input,button{font:inherit;padding:8px 12px;margin:4px 4px 4px 0}.r{padding:4px 8px;margin:2px 0;border-radius:4px;background:#eee}.p{background:#d6f5d6}.f{background:#f8d0d0}pre{white-space:pre-wrap;background:#f4f4f4;padding:8px}</style></head><body>
+<h1>FT Cloud Checks, Stage 2</h1><p>Stage 2 live checks: data and sync. Uses the three test accounts only. The admin key is kept in this page's memory and cleared when the run ends.</p>
+<input id="k" type="password" placeholder="Admin Key" autocomplete="off"><button id="go">Run All Checks</button><button id="cp">Copy Report</button>
+<p id="sum"></p><div id="out"></div><pre id="rep"></pre>
+<script src="ftsync.js"></script>
+<script>
+var U='https://script.google.com/macros/s/AKfycbyWKkPl4me2IjRmoswN97jUehLa5098yqiP4tmNzPwscZcXv_RKAl4AoAMYKXqukMH6/exec';
+var K='',LAST='',RET=0,lines=[],np=0,nf=0,ONLINE=true,LOSE=0,DROP=0;
+function $(i){return document.getElementById(i)}
+function ms(t){return Math.round(performance.now()-t)}
+async function call(o){var t=performance.now(),tries=0,j;while(true){tries++;var ok=false;try{var c=new AbortController(),tm=setTimeout(function(){c.abort()},25000);var r=await fetch(U,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o),signal:c.signal});clearTimeout(tm);j=await r.json();ok=typeof j.ok==='boolean'&&(o.op==='ping'||j.v===undefined)}catch(e){j={ok:false,err:'net '+e}}
+if(ok||tries>=2)break;RET++}
+j._ms=ms(t);LAST=o.op+' '+(j.err||'ok')+' '+j._ms+'ms'+(tries>1?' (retried)':'');return j}
+function A(o){o.adminKey=K;return call(o)}
+function chk(n,ok,d){var e=document.createElement('div');e.className='r '+(ok?'p':'f');e.textContent=(ok?'PASS ':'FAIL ')+n+(d?' - '+d:'')+(ok?'':' [last call: '+LAST+']');$('out').appendChild(e);lines.push(e.textContent);if(ok)np++;else nf++;$('sum').textContent=np+' passed, '+nf+' failed, '+RET+' retries'}
+function pin(){var a=new Uint32Array(6);crypto.getRandomValues(a);var s=Array.from(a,function(x){return x%10}).join('');return /^(\d)\1{5}$/.test(s)||s==='123456'||s==='654321'||s==='012345'?pin():s}
+function mem(){var m={};return{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=v}}}
+var seqn=0;function nid(){return 'chk'+Date.now().toString(36)+(++seqn)}
+var LF=async function(u,o){if(!ONLINE)throw new Error('offline');var r=await fetch(u,o);if(DROP>0){DROP--;await r.text();throw new Error('reply lost')}if(LOSE>0){LOSE--;return{json:async function(){return{ok:true,v:'echo',t:1}}}}return r};
+function client(tok,ns){return FTSync.create({url:U,token:tok,storage:mem(),fetch:LF,ns:ns,timeoutMs:25000})}
+async function signin(name,secret,dev){var r=await A({op:'a_issueTemp',person:name});var l=await call({op:'login',username:name,secret:r.secret,device:'Checks '+dev});var np1=name==='testparent'?'Check-Pass-'+pin()+'x':pin();await call({op:'changeSecret',token:l.token,old:r.secret,next:np1});var l2=await call({op:'login',username:name,secret:np1,device:'Checks '+dev+' 2'});return l2.token}
+async function run(){
+K=$('k').value;$('out').innerHTML='';lines=[];np=0;nf=0;RET=0;$('sum').textContent='Running, this takes a few minutes';
+try{
+var j=await call({op:'ping'});chk('Server answers and is Stage 2',j.v==='ft-2.0.0',j.v+' '+j._ms+' ms');
+j=await A({op:'a_people'});if(!j.ok){chk('Admin key accepted',false,j.err);$('rep').textContent=lines.join('\n');K='';return}
+chk('Admin key accepted',true);
+j=await A({op:'a_purgeTest'});chk('Leftover test data cleared first',j.ok,'removed '+j.removed);
+var TK=await signin('testkid',0,'K'),TK2=await signin('testkid2',0,'K2'),TP=await signin('testparent',0,'P');
+chk('Three test accounts signed in',!!(TK&&TK2&&TP));
+var S=function(t,ops,since){return call({op:'sync',token:t,ops:ops,since:since||0})};
+var o1={id:nid(),coll:'mark',owner:'testkid',key:'m1',data:{ok:true}};
+var t0=performance.now();j=await S(TK,[o1]);chk('Child logs her own mark',j.ok&&j.results[0].ok&&j.results[0].rev===1&&j.changes.length===1,ms(t0)+' ms');
+var j2=await S(TK,[o1]);chk('Resent item is counted once',j2.results[0].ok&&j2.results[0].rev===1&&j2.results[0].replay===true);
+j=await S(TK,[{id:nid(),coll:'mark',owner:'testkid2',key:'m1',data:{}}]);chk('Child cannot write for her sibling',j.results[0].err==='denied');
+j=await S(TK,[{id:nid(),coll:'note',owner:'testkid',key:'n1',data:{n:'x'},base:0},{id:nid(),coll:'target',owner:'testkid',key:'w',data:{m:1}}]);chk('Child cannot write notes or targets',j.results[0].err==='denied'&&j.results[1].err==='denied');
+j=await S(TP,[{id:nid(),coll:'note',owner:'testkid',key:'n1',data:{n:'private'},base:0}]);chk('Parent writes a private note',j.results[0].ok);
+j=await S(TK,[],0);chk('Child does not see the note',j.ok&&j.changes.every(function(c){return c.coll!=='note'}));
+j=await S(TP,[],0);chk('Parent sees the note and the mark',j.changes.some(function(c){return c.coll==='note'})&&j.changes.some(function(c){return c.coll==='mark'}));
+j=await S(TK2,[],0);chk('Sibling sees nothing of her data',j.changes.every(function(c){return c.owner==='testkid2'}));
+j=await S(TP,[{id:nid(),coll:'plan',owner:'testkid',key:'w1',data:{v:1},base:0}]);var c2=await S(TP,[{id:nid(),coll:'plan',owner:'testkid',key:'w1',data:{v:2},base:0}]);
+chk('Stale edit stopped with the server copy returned',j.results[0].ok&&c2.results[0].err==='conflict'&&c2.results[0].server.data.v===1);
+j=await S(TP,[{id:nid(),coll:'plan',owner:'testkid',key:'w1',data:{v:2},base:1}]);chk('Fresh edit accepted',j.results[0].ok&&j.results[0].rev===2);
+j=await S(TK,[{id:'bad id',coll:'mark',owner:'testkid',key:'q',data:{}},{id:nid(),coll:'zzz',owner:'testkid',key:'q',data:{}},{id:nid(),coll:'mark',owner:'testkid',key:'q',data:{x:'y'.repeat(41000)}}]);
+chk('Bad id, unknown collection and oversize item refused',j.results[0].err==='bad'&&j.results[1].err==='bad'&&j.results[2].err==='too big');
+var kid=client(TK,'kid'),par=client(TP,'par');
+ONLINE=false;kid.put('testkid','mark','o1',{ok:true});kid.put('testkid','prog','g1',{c:2});kid.put('testkid','todo','t1',{t:'read'});
+var r=await kid.sync();chk('Offline: work shows at once and waits in the queue',kid.get('testkid','mark','o1').ok===true&&r.ok===false&&kid.pending()===3,'pending '+kid.pending());
+ONLINE=true;t0=performance.now();r=await kid.sync();chk('Back online: the queue drains',r.ok&&kid.pending()===0&&r.applied===3,ms(t0)+' ms');
+await par.sync();chk('Parent device receives the child\u2019s work',!!par.get('testkid','mark','o1')&&par.get('testkid','prog','g1').c===2);
+DROP=1;kid.put('testkid','mark','lost1',{ok:false});r=await kid.sync();if(kid.pending())r=await kid.sync();
+var chk1=await S(TP,[],0);var n1=chk1.changes.filter(function(c){return c.key==='lost1'});chk('Lost reply: item applied once, queue clear',kid.pending()===0&&n1.length===1&&n1[0].rev===1,'rev '+(n1[0]&&n1[0].rev));
+LOSE=1;kid.put('testkid','mark','echo1',{ok:true});r=await kid.sync();chk('Wrong-shaped reply rejected, retry succeeds',r.ok&&kid.pending()===0,'retries '+kid.stat.retries);
+await par.sync();await kid.sync();kid.put('testkid','plan','w2',{v:'A'});await kid.sync();await par.sync();
+kid.put('testkid','plan','w2',{v:'kid'});par.put('testkid','plan','w2',{v:'parent'});var a=await par.sync(),b=await kid.sync();
+chk('Two devices edit one item: first wins, second is told',a.applied===1&&b.conflicts.length===1&&kid.get('testkid','plan','w2').v==='parent');
+kid.put('testkid','todo','t1',null,true);await kid.sync();await par.sync();chk('A delete reaches the other device',par.get('testkid','todo','t1')===undefined);
+kid.put('testkid2','mark','x',{ok:true});r=await kid.sync();chk('Denied write is reported and dropped',r.denied.length===1&&kid.pending()===0);
+var big=client(TP,'big');for(var i=0;i<450;i++)big.put('testkid','mark','big'+i,{i:i});
+t0=performance.now();r=await big.sync();var bms=ms(t0);chk('450 items upload in batches',r.ok&&big.pending()===0&&r.applied===450,bms+' ms');
+var fresh=client(TK,'fresh');t0=performance.now();await fresh.sync();chk('A new device pulls everything in pages',fresh.list('testkid','mark').length>=450,fresh.list('testkid','mark').length+' marks, '+ms(t0)+' ms');
+var st0=await A({op:'a_itemStats'});t0=performance.now();await fresh.sync();var ims=ms(t0);var st1=await A({op:'a_itemStats'});chk('Idle sync writes nothing and is quick',st0.rows===st1.rows&&ims<4000,ims+' ms');
+await A({op:'a_setRight',actor:'testkid',target:'testkid2',level:'view'});await S(TP,[{id:nid(),coll:'mark',owner:'testkid2',key:'sib1',data:{ok:true}}]);await fresh.sync();
+var saw=fresh.get('testkid2','mark','sib1')!==undefined;await A({op:'a_setRight',actor:'testkid',target:'testkid2',level:'none'});await fresh.sync();
+chk('Right granted shows the data; right withdrawn removes it',saw&&fresh.get('testkid2','mark','sib1')===undefined);
+j=await A({op:'a_itemStats'});chk('Item counts are visible to the admin',j.ok&&j.rows>=455,j.rows+' rows');
+j=await A({op:'a_purgeTest'});j2=await A({op:'a_itemStats'});chk('Test data removed at the end',j.ok&&j2.rows===0,'removed '+j.removed);
+j=await A({op:'a_audit',n:200});var s=JSON.stringify(j.audit||[]);chk('Audit log holds no item data',s.indexOf('private')<0);
+for(var n2 of ['testparent','testkid','testkid2']){j=await A({op:'a_deactivate',person:n2});chk('Test account '+n2+' deactivated',j.ok)}
+}catch(e){chk('Checks ran without a crash',false,String(e))}
+lines.push('Retries: '+RET);$('rep').textContent=lines.join('\n');K='';$('k').value=''}
+$('go').onclick=run;$('cp').onclick=function(){navigator.clipboard.writeText($('rep').textContent)};
+</script></body></html>
