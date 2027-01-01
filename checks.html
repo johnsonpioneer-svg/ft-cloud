@@ -6,14 +6,16 @@
 <p id="sum"></p><div id="out"></div><pre id="rep"></pre>
 <script>
 var U='https://script.google.com/macros/s/AKfycbyWKkPl4me2IjRmoswN97jUehLa5098yqiP4tmNzPwscZcXv_RKAl4AoAMYKXqukMH6/exec';
-var K='',LAST='',lines=[],np=0,nf=0;
+var K='',LAST='',RET=0,lines=[],np=0,nf=0;
 function $(i){return document.getElementById(i)}
-async function call(o){var t=performance.now();var r=await fetch(U,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)});var j=await r.json();j._ms=Math.round(performance.now()-t);LAST=o.op+' '+(j.err||'ok')+' '+j._ms+'ms';return j}
+async function call(o){var t=performance.now(),tries=0,j;while(true){tries++;var ok=false;try{var c=new AbortController(),tm=setTimeout(function(){c.abort()},25000);var r=await fetch(U,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o),signal:c.signal});clearTimeout(tm);j=await r.json();ok=typeof j.ok==='boolean'&&(o.op==='ping'||j.v===undefined)}catch(e){j={ok:false,err:'net'}}
+if(ok||tries>=2)break;RET++}
+j._ms=Math.round(performance.now()-t);LAST=o.op+' '+(j.err||'ok')+' '+j._ms+'ms'+(tries>1?' (retried)':'');return j}
 function A(o){o.adminKey=K;return call(o)}
-function chk(n,ok,d){var e=document.createElement('div');e.className='r '+(ok?'p':'f');e.textContent=(ok?'PASS ':'FAIL ')+n+(d?' - '+d:'')+(ok?'':' [last call: '+LAST+']');$('out').appendChild(e);lines.push(e.textContent);if(ok)np++;else nf++;$('sum').textContent=np+' passed, '+nf+' failed'}
+function chk(n,ok,d){var e=document.createElement('div');e.className='r '+(ok?'p':'f');e.textContent=(ok?'PASS ':'FAIL ')+n+(d?' - '+d:'')+(ok?'':' [last call: '+LAST+']');$('out').appendChild(e);lines.push(e.textContent);if(ok)np++;else nf++;$('sum').textContent=np+' passed, '+nf+' failed, '+RET+' retries'}
 function pin(){var a=new Uint32Array(6);crypto.getRandomValues(a);var s=Array.from(a,function(x){return x%10}).join('');return /^(\d)\1{5}$/.test(s)||s==='123456'||s==='654321'||s==='012345'?pin():s}
 async function run(){
-K=$('k').value;$('out').innerHTML='';lines=[];np=0;nf=0;$('sum').textContent='Running, this takes a few minutes';
+K=$('k').value;$('out').innerHTML='';lines=[];np=0;nf=0;RET=0;$('sum').textContent='Running, this takes a few minutes';
 try{
 var j=await call({op:'ping'});chk('Server answers and is Stage 1',j.v==='ft-1.0.0',j.v+' '+j._ms+' ms');
 j=await call({op:'login',username:'nobody',secret:'111111'});chk('Unknown name gets a plain refusal',j.err==='bad');
@@ -67,6 +69,6 @@ chk('Audit log holds no PIN or password',s.indexOf(np1)<0&&s.indexOf(pp)<0&&s.in
 for(var n2 of ['testparent','testkid','testkid2']){j=await A({op:'a_deactivate',person:n2});chk('Test account '+n2+' deactivated',j.ok)}
 j=await call({op:'login',username:'testkid',secret:np1});chk('Deactivated account cannot sign in',j.err==='bad');
 }catch(e){chk('Checks ran without a crash',false,String(e))}
-$('rep').textContent=lines.join('\n');K='';$('k').value=''}
+lines.push('Retries: '+RET);$('rep').textContent=lines.join('\n');K='';$('k').value=''}
 $('go').onclick=run;$('cp').onclick=function(){navigator.clipboard.writeText($('rep').textContent)};
 </script></body></html>
