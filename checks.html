@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FT Cloud Checks</title>
+<style>body{font:15px system-ui,sans-serif;margin:16px;max-width:760px}input,button{font:inherit;padding:8px 12px;margin:4px 4px 4px 0}.r{padding:4px 8px;margin:2px 0;border-radius:4px;background:#eee}.p{background:#d6f5d6}.f{background:#f8d0d0}pre{white-space:pre-wrap;background:#f4f4f4;padding:8px}</style></head><body>
+<h1>FT Cloud Checks</h1><p>Stage 1 live checks. Uses the three test accounts only. The admin key is kept in this page's memory and cleared when the run ends.</p>
+<input id="k" type="password" placeholder="Admin Key" autocomplete="off"><button id="go">Run All Checks</button><button id="cp">Copy Report</button>
+<p id="sum"></p><div id="out"></div><pre id="rep"></pre>
+<script>
+var U='https://script.google.com/macros/s/AKfycbyWKkPl4me2IjRmoswN97jUehLa5098yqiP4tmNzPwscZcXv_RKAl4AoAMYKXqukMH6/exec';
+var K='',lines=[],np=0,nf=0;
+function $(i){return document.getElementById(i)}
+async function call(o){var t=performance.now();var r=await fetch(U,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)});var j=await r.json();j._ms=Math.round(performance.now()-t);return j}
+function A(o){o.adminKey=K;return call(o)}
+function chk(n,ok,d){var e=document.createElement('div');e.className='r '+(ok?'p':'f');e.textContent=(ok?'PASS ':'FAIL ')+n+(d?' - '+d:'');$('out').appendChild(e);lines.push(e.textContent);if(ok)np++;else nf++;$('sum').textContent=np+' passed, '+nf+' failed'}
+function pin(){var a=new Uint32Array(6);crypto.getRandomValues(a);var s=Array.from(a,function(x){return x%10}).join('');return /^(\d)\1{5}$/.test(s)||s==='123456'||s==='654321'||s==='012345'?pin():s}
+async function run(){
+K=$('k').value;$('out').innerHTML='';lines=[];np=0;nf=0;$('sum').textContent='Running, this takes a few minutes';
+try{
+var j=await call({op:'ping'});chk('Server answers and is Stage 1',j.v==='ft-1.0.0',j.v+' '+j._ms+' ms');
+j=await call({op:'login',username:'nobody',secret:'111111'});chk('Unknown name gets a plain refusal',j.err==='bad');
+j=await call({op:'a_people',adminKey:'wrong-key-wrong-key'});chk('Wrong admin key refused',j.err==='admin denied',j.err);
+j=await A({op:'a_people'});
+if(!j.ok){chk('Admin key accepted',false,j.err);$('rep').textContent=lines.join('\n');K='';return}
+chk('Admin key accepted',true);
+chk('Eight people seeded, three of them test',j.people.length===8&&j.people.filter(function(p){return p.test}).length===3);
+chk('No real family account has a credential yet',j.people.filter(function(p){return !p.test&&p.hasCredential}).length===0);
+var T={};
+for(var n of ['testparent','testkid','testkid2']){var r=await A({op:'a_issueTemp',person:n});T[n]=r.secret;chk('Temporary credential issued for '+n,r.ok&&!!r.secret)}
+chk('Child temp is six digits, parent temp is twelve characters',/^\d{6}$/.test(T.testkid)&&String(T.testparent).length===12);
+j=await call({op:'login',username:'testkid',secret:T.testkid,device:'Checks'});
+chk('Child signs in with temporary PIN',j.ok&&j.mustChange===true,j._ms+' ms');
+var kt=j.token;
+j=await call({op:'can',token:kt,target:'testkid',level:'view'});chk('Other actions blocked until PIN is changed',j.err==='must change');
+j=await call({op:'changeSecret',token:kt,old:T.testkid,next:'111111'});chk('Repeated-digit PIN refused',j.err==='weak');
+var np1=pin();
+j=await call({op:'changeSecret',token:kt,old:T.testkid,next:np1});chk('New PIN accepted',j.ok);
+j=await call({op:'login',username:'testkid',secret:T.testkid});chk('Old temporary PIN no longer works',j.err==='bad');
+j=await call({op:'login',username:'testkid',secret:np1,device:'Checks 2'});chk('New PIN signs in',j.ok&&!j.mustChange,j._ms+' ms');
+var k2=j.token;
+j=await call({op:'me',token:k2});chk('Child sees only herself',j.ok&&j.targets.length===1&&j.targets[0].id==='testkid',JSON.stringify(j.targets));
+j=await call({op:'can',token:k2,target:'testkid2',level:'view'});chk('Child cannot see another child',j.can===false);
+j=await call({op:'can',token:k2,target:'daddy',level:'view'});chk('Child cannot see Daddy',j.can===false);
+j=await call({op:'login',username:'testparent',secret:T.testparent});var pt=j.token;
+var pp='Check-Pass-'+pin()+'x';
+j=await call({op:'changeSecret',token:pt,old:T.testparent,next:'short'});chk('Short password refused',j.err==='weak');
+j=await call({op:'changeSecret',token:pt,old:T.testparent,next:pp});chk('Parent password changed',j.ok);
+j=await call({op:'login',username:'testparent',secret:pp,device:'Checks P'});pt=j.token;
+j=await call({op:'me',token:pt});chk('Parent sees self and both test children',j.ok&&j.targets.length===3,JSON.stringify((j.targets||[]).map(function(x){return x.id})));
+j=await call({op:'can',token:pt,target:'testkid2',level:'edit'});chk('Parent can edit a child',j.can===true);
+j=await call({op:'can',token:pt,target:'daddy',level:'view'});chk('Parent cannot see Daddy',j.can===false);
+await A({op:'a_setRight',actor:'testparent',target:'testkid',level:'none'});
+j=await call({op:'can',token:pt,target:'testkid',level:'view'});chk('Admin can remove a right',j.can===false);
+await A({op:'a_setRight',actor:'testparent',target:'testkid',level:'view'});
+j=await call({op:'can',token:pt,target:'testkid',level:'view'});var v1=j.can;j=await call({op:'can',token:pt,target:'testkid',level:'log'});chk('View-only right allows view but not log',v1===true&&j.can===false);
+await A({op:'a_setRight',actor:'testparent',target:'testkid',level:'edit'});
+j=await A({op:'a_setting',key:'mummySeesDaddy',value:'on'});var jr=await A({op:'a_rights'});chk('Mummy-sees-Daddy switch turns on',j.ok&&jr.mummySeesDaddy==='on');
+j=await A({op:'a_setting',key:'mummySeesDaddy',value:'off'});jr=await A({op:'a_rights'});chk('Switch returns to off',j.ok&&jr.mummySeesDaddy==='off');
+j=await call({op:'devices',token:k2});chk('Device list shows this device',j.ok&&j.devices.some(function(d){return d.current}),(j.devices||[]).length+' devices');
+j=await call({op:'logout',token:k2});var j2=await call({op:'me',token:k2});chk('Sign out ends the session',j.ok&&j2.err==='auth');
+var a1=await call({op:'login',username:'testkid',secret:np1,device:'X1'}),a2=await call({op:'login',username:'testkid',secret:np1,device:'X2'});
+j=await call({op:'logoutAll',token:a1.token});j2=await call({op:'me',token:a2.token});chk('Sign out everywhere ends every device',j.ok&&j2.err==='auth');
+for(var i=0;i<5;i++)j=await call({op:'login',username:'testkid2',secret:'999999'});
+chk('Fifth wrong PIN is still refused',j.err==='bad'||j.err==='locked');
+j=await call({op:'login',username:'testkid2',secret:T.testkid2});chk('Account is locked after five wrong tries',j.err==='locked',Math.round((j.retryMs||0)/1000)+' s');
+j=await A({op:'a_unlock',person:'testkid2'});var u=await call({op:'login',username:'testkid2',secret:T.testkid2});chk('Admin unlock lets the right PIN in',j.ok&&u.ok);
+j=await A({op:'a_audit',n:200});var s=JSON.stringify(j.audit||[]);chk('Audit log records sign-ins and failures',s.indexOf('login-fail')>0&&s.indexOf('"login"')>0);
+chk('Audit log holds no PIN or password',s.indexOf(np1)<0&&s.indexOf(pp)<0&&s.indexOf(T.testkid2)<0);
+for(var n2 of ['testparent','testkid','testkid2']){j=await A({op:'a_deactivate',person:n2});chk('Test account '+n2+' deactivated',j.ok)}
+j=await call({op:'login',username:'testkid',secret:np1});chk('Deactivated account cannot sign in',j.err==='bad');
+}catch(e){chk('Checks ran without a crash',false,String(e))}
+$('rep').textContent=lines.join('\n');K='';$('k').value=''}
+$('go').onclick=run;$('cp').onclick=function(){navigator.clipboard.writeText($('rep').textContent)};
+</script></body></html>
