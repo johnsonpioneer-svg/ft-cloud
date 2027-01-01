@@ -6,11 +6,11 @@
 <p id="sum"></p><div id="out"></div><pre id="rep"></pre>
 <script>
 var U='https://script.google.com/macros/s/AKfycbyWKkPl4me2IjRmoswN97jUehLa5098yqiP4tmNzPwscZcXv_RKAl4AoAMYKXqukMH6/exec';
-var K='',lines=[],np=0,nf=0;
+var K='',LAST='',lines=[],np=0,nf=0;
 function $(i){return document.getElementById(i)}
-async function call(o){var t=performance.now();var r=await fetch(U,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)});var j=await r.json();j._ms=Math.round(performance.now()-t);return j}
+async function call(o){var t=performance.now();var r=await fetch(U,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)});var j=await r.json();j._ms=Math.round(performance.now()-t);LAST=o.op+' '+(j.err||'ok')+' '+j._ms+'ms';return j}
 function A(o){o.adminKey=K;return call(o)}
-function chk(n,ok,d){var e=document.createElement('div');e.className='r '+(ok?'p':'f');e.textContent=(ok?'PASS ':'FAIL ')+n+(d?' - '+d:'');$('out').appendChild(e);lines.push(e.textContent);if(ok)np++;else nf++;$('sum').textContent=np+' passed, '+nf+' failed'}
+function chk(n,ok,d){var e=document.createElement('div');e.className='r '+(ok?'p':'f');e.textContent=(ok?'PASS ':'FAIL ')+n+(d?' - '+d:'')+(ok?'':' [last call: '+LAST+']');$('out').appendChild(e);lines.push(e.textContent);if(ok)np++;else nf++;$('sum').textContent=np+' passed, '+nf+' failed'}
 function pin(){var a=new Uint32Array(6);crypto.getRandomValues(a);var s=Array.from(a,function(x){return x%10}).join('');return /^(\d)\1{5}$/.test(s)||s==='123456'||s==='654321'||s==='012345'?pin():s}
 async function run(){
 K=$('k').value;$('out').innerHTML='';lines=[];np=0;nf=0;$('sum').textContent='Running, this takes a few minutes';
