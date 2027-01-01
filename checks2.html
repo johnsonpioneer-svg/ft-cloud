@@ -14,6 +14,7 @@ async function call(o){var t=performance.now(),tries=0,j;while(true){tries++;var
 if(ok||tries>=2)break;RET++}
 j._ms=ms(t);LAST=o.op+' '+(j.err||'ok')+' '+j._ms+'ms'+(tries>1?' (retried)':'');return j}
 function A(o){o.adminKey=K;return call(o)}
+function dj(x){try{return JSON.stringify(x).slice(0,420)}catch(e){return '?'}}
 function chk(n,ok,d){var e=document.createElement('div');e.className='r '+(ok?'p':'f');e.textContent=(ok?'PASS ':'FAIL ')+n+(d?' - '+d:'')+(ok?'':' [last call: '+LAST+']');$('out').appendChild(e);lines.push(e.textContent);if(ok)np++;else nf++;$('sum').textContent=np+' passed, '+nf+' failed, '+RET+' retries'}
 function pin(){var a=new Uint32Array(6);crypto.getRandomValues(a);var s=Array.from(a,function(x){return x%10}).join('');return /^(\d)\1{5}$/.test(s)||s==='123456'||s==='654321'||s==='012345'?pin():s}
 function mem(){var m={};return{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=v}}}
@@ -32,7 +33,7 @@ var TK=await signin('testkid',0,'K'),TK2=await signin('testkid2',0,'K2'),TP=awai
 chk('Three test accounts signed in',!!(TK&&TK2&&TP));
 var S=function(t,ops,since){return call({op:'sync',token:t,ops:ops,since:since||0})};
 var o1={id:nid(),coll:'mark',owner:'testkid',key:'m1',data:{ok:true}};
-var t0=performance.now();j=await S(TK,[o1]);chk('Child logs her own mark',j.ok&&j.results[0].ok&&j.results[0].rev===1&&j.changes.length===1,ms(t0)+' ms');
+var ok1,t0=performance.now();j=await S(TK,[o1]);chk('Child logs her own mark',j.ok&&j.results[0].ok&&j.results[0].rev===1&&j.changes.length===1,ms(t0)+' ms '+(ok1=dj({ok:j.ok,err:j.err,res:j.results,n:j.changes&&j.changes.length,cur:j.cursor,ch:j.changes&&j.changes.map(function(c){return c.coll+':'+c.owner+':'+c.key})})));
 var j2=await S(TK,[o1]);chk('Resent item is counted once',j2.results[0].ok&&j2.results[0].rev===1&&j2.results[0].replay===true);
 j=await S(TK,[{id:nid(),coll:'mark',owner:'testkid2',key:'m1',data:{}}]);chk('Child cannot write for her sibling',j.results[0].err==='denied');
 j=await S(TK,[{id:nid(),coll:'note',owner:'testkid',key:'n1',data:{n:'x'},base:0},{id:nid(),coll:'target',owner:'testkid',key:'w',data:{m:1}}]);chk('Child cannot write notes or targets',j.results[0].err==='denied'&&j.results[1].err==='denied');
@@ -41,8 +42,8 @@ j=await S(TK,[],0);chk('Child does not see the note',j.ok&&j.changes.every(funct
 j=await S(TP,[],0);chk('Parent sees the note and the mark',j.changes.some(function(c){return c.coll==='note'})&&j.changes.some(function(c){return c.coll==='mark'}));
 j=await S(TK2,[],0);chk('Sibling sees nothing of her data',j.changes.every(function(c){return c.owner==='testkid2'}));
 j=await S(TP,[{id:nid(),coll:'plan',owner:'testkid',key:'w1',data:{v:1},base:0}]);var c2=await S(TP,[{id:nid(),coll:'plan',owner:'testkid',key:'w1',data:{v:2},base:0}]);
-chk('Stale edit stopped with the server copy returned',j.results[0].ok&&c2.results[0].err==='conflict'&&c2.results[0].server.data.v===1);
-j=await S(TP,[{id:nid(),coll:'plan',owner:'testkid',key:'w1',data:{v:2},base:1}]);chk('Fresh edit accepted',j.results[0].ok&&j.results[0].rev===2);
+chk('Stale edit stopped with the server copy returned',j.results[0].ok&&c2.results[0].err==='conflict'&&c2.results[0].server&&c2.results[0].server.data.v===1,dj({a:j.results,b:c2.results}));
+j=await S(TP,[{id:nid(),coll:'plan',owner:'testkid',key:'w1',data:{v:2},base:1}]);chk('Fresh edit accepted',j.results[0].ok&&j.results[0].rev===2,dj(j.results));
 j=await S(TK,[{id:'bad id',coll:'mark',owner:'testkid',key:'q',data:{}},{id:nid(),coll:'zzz',owner:'testkid',key:'q',data:{}},{id:nid(),coll:'mark',owner:'testkid',key:'q',data:{x:'y'.repeat(41000)}}]);
 chk('Bad id, unknown collection and oversize item refused',j.results[0].err==='bad'&&j.results[1].err==='bad'&&j.results[2].err==='too big');
 var kid=client(TK,'kid'),par=client(TP,'par');
@@ -59,7 +60,7 @@ chk('Two devices edit one item: first wins, second is told',a.applied===1&&b.con
 kid.put('testkid','todo','t1',null,true);await kid.sync();await par.sync();chk('A delete reaches the other device',par.get('testkid','todo','t1')===undefined);
 kid.put('testkid2','mark','x',{ok:true});r=await kid.sync();chk('Denied write is reported and dropped',r.denied.length===1&&kid.pending()===0);
 var big=client(TP,'big');for(var i=0;i<450;i++)big.put('testkid','mark','big'+i,{i:i});
-t0=performance.now();r=await big.sync();var bms=ms(t0);chk('450 items upload in batches',r.ok&&big.pending()===0&&r.applied===450,bms+' ms');
+t0=performance.now();r=await big.sync();var bms=ms(t0);chk('450 items upload in batches',r.ok&&big.pending()===0&&r.applied===450,bms+' ms '+dj(r));
 var fresh=client(TK,'fresh');t0=performance.now();await fresh.sync();chk('A new device pulls everything in pages',fresh.list('testkid','mark').length>=450,fresh.list('testkid','mark').length+' marks, '+ms(t0)+' ms');
 var st0=await A({op:'a_itemStats'});t0=performance.now();await fresh.sync();var ims=ms(t0);var st1=await A({op:'a_itemStats'});chk('Idle sync writes nothing and is quick',st0.rows===st1.rows&&ims<4000,ims+' ms');
 await A({op:'a_setRight',actor:'testkid',target:'testkid2',level:'view'});await S(TP,[{id:nid(),coll:'mark',owner:'testkid2',key:'sib1',data:{ok:true}}]);await fresh.sync();
