@@ -644,7 +644,7 @@ body.w-l.w-h .wi .wt,body.w-l.w-h .wi .uw,body.w-l.w-h .wf .wt,body.w-l.w-h .wts
 body.w-l.w-h .wf{grid-template-columns:calc(78px*var(--hs)) calc(12px*var(--hs)) 1fr 4.6em calc(12px*var(--hs)) 1fr 4.6em}
 body.w-l.w-h .wi .wd,body.w-l.w-h .wf .wd{width:calc(9px*var(--hs));height:calc(9px*var(--hs))}
 body.w-l.w-h .wviz{width:calc(132px*var(--hs));height:calc(132px*var(--hs))}
-body.w-l.w-h .wviz .ringc b{font-size:calc(19px*var(--hs))}body.w-l.w-h .wviz .ringc span{font-size:calc(9px*var(--hs))}
+body.w-l.w-h .wviz .ringc b{font-size:calc(15px*var(--hs))}body.w-l.w-h .wviz .ringc span{font-size:calc(9px*var(--hs))}
 body.w-l.w-h .wviz[data-vs=strip]{width:100%;height:calc(92px*var(--hs))}
 body.w-l.w-h .wviz[data-vs=digits]{width:calc(160px*var(--hs));height:calc(104px*var(--hs))}
 body.w-l.w-h .wviz .dgn{font-size:calc(56px*var(--hs))}body.w-l.w-h .wviz .dgu{font-size:calc(9px*var(--hs))}
@@ -670,6 +670,26 @@ body.w-l.w-h .wnote{padding:calc(14px*var(--hs))}body.w-l.w-h .wnote .wn-k{font-
 body.w-l.w-h.w2 .wc{display:block;column-count:2;column-gap:calc(26px*var(--hs));column-fill:auto;overflow:hidden}
 body.w-l.w-h.w2 .wc>.whd,body.w-l.w-h.w2 .wc>.wsec{break-inside:avoid}
 body.w-l.w-h.w2 .wc>.wsec{break-after:avoid}
+/* Widget list rows: fixed time and countdown columns, right-aligned flush to the border so nothing scatters (Mac and web) */
+.wi{grid-template-columns:10px minmax(0,1fr) 3.4em 8.8em}
+body.w-l.w-h .wi{grid-template-columns:calc(9px*var(--hs)) minmax(0,1fr) 3.4em 8.8em;column-gap:calc(8px*var(--hs))}
+.wi .wt,.wi .uw{text-align:right;justify-self:stretch}
+.wf .wt{text-align:right}
+/* Web widget: a deterministic two-column page, a ring that fits its text, even row rhythm */
+body.webw.w-l.w-h .wc{justify-content:flex-start}
+body.webw.w-l.w-h{--rs:min(calc(118px*var(--hs)),176px)}
+body.webw.w-l.w-h .wviz{width:var(--rs);height:var(--rs);margin-top:0}
+body.webw.w-l.w-h .wviz .ringc b{font-size:calc(var(--rs)*.1);white-space:nowrap}
+body.webw.w-l.w-h .wviz .ringc span{font-size:calc(var(--rs)*.06)}
+body.webw.w-l.w-h .wviz[data-vs=strip]{width:100%;height:calc(84px*var(--hs))}
+body.webw.w-l.w-h .wviz[data-vs=digits]{width:calc(150px*var(--hs));height:calc(96px*var(--hs))}
+body.webw.w-l.w-h .wc{padding:calc(18px*var(--hs)) calc(20px*var(--hs))}
+body.webw.w-l.w-h .wi,body.webw.w-l.w-h .wf,body.webw.w-l.w-h .wg,body.webw.w-l.w-h .wtr{padding-top:calc(4.5px*var(--hs));padding-bottom:calc(4.5px*var(--hs))}
+body.webw.w-l.w-h .wg .tag{font-size:calc(10px*var(--hs))}
+body.webw.w-l.w-h.w2 .wc{column-fill:auto;column-gap:calc(34px*var(--hs))}
+body.webw.w-l.w-h.w2 .wc>.wup{break-after:column}
+body.webw.w-l.w-h.w2 .wc>.wup+*{margin-top:0}
+body.webw.w-l.w-h .wc>button.exp{top:calc(10px*var(--hs)*.8);right:calc(12px*var(--hs)*.8)}
 body.w-l.w-h.w2 .wi,body.w-l.w-h.w2 .wf,body.w-l.w-h.w2 .wg,body.w-l.w-h.w2 .wtr{break-inside:avoid}
 
 /* widget person picker */
@@ -1606,7 +1626,7 @@ async function loadVoices(){
 
 /* ---------- widget / full window ---------- */
 const WSZ={s:{n:'Current',w:300,h:128},m:{n:'Big',w:380,h:380},l:{n:'Extra Large',w:460,h:600},h:{n:'Half Screen',w:640,h:800}};
-const bodyCls=()=>'m-'+S.mode+' w-'+(WSZ[S.wsize]?S.wsize:'s')+(S.wsize==='h'?' w-l'+((S.whw||0)>=900?' w2':''):'');
+const bodyCls=()=>'m-'+S.mode+' w-'+(WSZ[S.wsize]?S.wsize:'s')+(S.wsize==='h'?' w-l'+((S.whw||0)>=900?' w2':''):'')+(window.__ftCanEdit?' webw':'');
 const sig=o=>(o.frame===false?'F':'f')+(o.alwaysOnTop?'T':'t')+(o.transparent?'X':'x');
 const WANT={
   full:{titleBarStyle:'hiddenInset',dragHeight:36,frame:true,alwaysOnTop:false,transparent:false,width:980,height:760,resizable:true},
