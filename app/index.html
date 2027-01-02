@@ -670,6 +670,7 @@ body.w-l.w-h .wnote{padding:calc(14px*var(--hs))}body.w-l.w-h .wnote .wn-k{font-
 body.w-l.w-h.w2 .wc{display:block;column-count:2;column-gap:calc(26px*var(--hs));column-fill:auto;overflow:hidden}
 body.w-l.w-h.w2 .wc>.whd,body.w-l.w-h.w2 .wc>.wsec{break-inside:avoid}
 body.w-l.w-h.w2 .wc>.wsec{break-after:avoid}
+#weeked .wkx .btn[aria-pressed=true],#dayed .gfr .btn.sm[aria-pressed=true]{background:var(--acc);color:var(--accink,#fff);border-color:var(--acc)}
 /* Widget list rows: fixed time and countdown columns, right-aligned flush to the border so nothing scatters (Mac and web) */
 .wi{grid-template-columns:10px minmax(0,1fr) 3.4em 8.8em}
 body.w-l.w-h .wi{grid-template-columns:calc(9px*var(--hs)) minmax(0,1fr) 3.4em 8.8em;column-gap:calc(8px*var(--hs))}
@@ -1858,7 +1859,7 @@ reg('ttr','Timetable Adjustments Work','Changes a test slot for everyone, for on
     if(n(A,14,'H')!=='Zz Check Activity')bad.push('all scenarios');
     ttAdd({t:'shift',a:'Zz Check Activity',d:[3],p:'all',k:'all',sh:2});
     if(n(A,14,'O')===('Zz Check Activity')||n(A,16,'O')!=='Zz Check Activity')bad.push('move later '+n(A,14,'O')+' / '+n(A,16,'O'));
-    ttD().rules.pop();ttAfter();if(n(A,14,'O')!=='Zz Check Activity')bad.push('undo');
+    ttUndo();if(n(A,14,'O')!=='Zz Check Activity')bad.push('undo');
     ttAdd({t:'set',a:'Zz Only One',d:[3],p:B,k:'O',s:20,e:22});if(n(B,10,'O')!=='Zz Only One'||n(A,10,'O')===('Zz Only One'))bad.push('one person only');
     S.wf={a:'Zz Check Activity',f:'',t:''};UI.wkp.value=A;UI.wko=0;paintWeek();const dim=UI.wkbox.querySelectorAll('.blk.dim').length,all=UI.wkbox.querySelectorAll('.blk').length;if(!(all>0&&dim>0&&dim<=all))bad.push('activity filter dim '+dim+'/'+all);
     ttD().rules=[];ttAfter();if(n(A,14,'O')!==b14)bad.push('reset');
@@ -2721,10 +2722,11 @@ function ttDesc(r){const who=r.p==='all'?'Everyone':'Only '+r.p,sc=r.k==='all'?'
   if(r.dt)return(r.t==='set'?'Set '+r.a+' from '+fm(r.s)+' to '+fm(r.e):'Move '+r.a+' '+(Math.abs(r.sh)*30)+' minutes '+(r.sh>0?'later':'earlier'))+' | On '+r.dt.map(x=>new Date(x+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})).join(', ')+' | '+who;
   return(r.t==='set'?'Set '+r.a+' from '+fm(r.s)+' to '+fm(r.e):'Move '+r.a+' '+(Math.abs(r.sh)*30)+' minutes '+(r.sh>0?'later':'earlier'))+' | '+ttDays(r.d)+' | '+who+' | '+sc}
 function ttAfter(){save(true);ttApply();try{calChanged(true)}catch(e){paintWeek()}ttPanel();try{paintTap()}catch(e){}}
-function ttAdd(r){ttD().rules.push(Object.assign({id:uid()},r));ttAfter()}
+function ttAdd(r){const g=r.p==='all'?uid():null;(r.p==='all'?PEOPLE:[r.p]).forEach(p=>ttD().rules.push(Object.assign({id:uid()},r,{p},g?{g}:{})));ttAfter()}
+function ttUndo(){const R=ttD().rules,L=R[R.length-1];if(!L)return;ttD().rules=R.filter(x=>!(L.g?x.g===L.g:x===L));ttAfter()}
 function ttPanel(){if(!UI.ttp)return;const n=ttD().rules.length;UI.ttb.textContent='Adjust Timetable'+(n?' ('+n+')':'');UI.ttp.classList.toggle('open',!!UI.tto);if(!UI.tto){UI.ttp.replaceChildren();return}
-  const un=el('button',{class:'btn sm','data-tip':'Takes back the most recent adjustment.',text:'Undo Last',onclick:()=>{ttD().rules.pop();ttAfter()}}),rs=el('button',{class:'btn sm','data-tip':'Removes every adjustment and goes back to the workbook timetable.',text:'Reset All'});twoStep(rs,'Reset All',()=>{ttD().rules=[];ttAfter()});
-  const list=ttD().rules.map(r=>{const b=el('button',{class:'btn sm','data-tip':'Takes this one adjustment away.',text:'Remove',onclick:()=>{ttD().rules=ttD().rules.filter(x=>x.id!==r.id);ttAfter()}});return el('div',{class:'row gdr'},el('span',{text:ttDesc(r)}),b)});
+  const un=el('button',{class:'btn sm','data-tip':'Takes back the most recent adjustment.',text:'Undo Last',onclick:ttUndo}),rs=el('button',{class:'btn sm','data-tip':'Removes every adjustment and goes back to the workbook timetable.',text:'Reset All'});twoStep(rs,'Reset All',()=>{ttD().rules=[];ttAfter()});
+  const list=ttD().rules.filter((r,i,a)=>!r.g||a.findIndex(x=>x.g===r.g)===i).map(r=>{const b=el('button',{class:'btn sm','data-tip':'Takes this one adjustment away.',text:'Remove',onclick:()=>{ttD().rules=ttD().rules.filter(x=>r.g?x.g!==r.g:x.id!==r.id);ttAfter()}});return el('div',{class:'row gdr'},el('span',{text:ttDesc(r.g?Object.assign({},r,{p:'all'}):r)}),b)});
   UI.ttp.replaceChildren(el('div',{class:'card gform'},ttFormEl(UI.ttpre),el('div',{class:'row',style:'justify-content:space-between'},el('b',{text:'Your Adjustments'+(n?' ('+n+')':'')}),el('span',{class:'row',style:'gap:6px'},n?un:null,n?rs:null)),...(list.length?list:[el('div',{class:'sub',text:'None yet. The workbook timetable is showing. Click any block in the week, or fill in the form above.'})])));UI.ttpre=null}
 function ttFormEl(pre){pre=pre||{};const F={};let mode=pre.mode||'set';const names=[...new Set(PLAN.n)].sort((a,b)=>a.localeCompare(b)),slots=n=>Array.from({length:n},(_,i)=>i);
   const sel=(opts,v,tip)=>{const e=el('select',{class:'fi','data-tip':tip},...opts.map(([x,l])=>el('option',{value:x,text:l,selected:String(x)===String(v)})));e.onchange=sum;return e};
@@ -2761,7 +2763,7 @@ function weekBase(p,k){const all=ttD().rules,was=all.slice();ttD().rules=all.fil
   return out}
 function weekEd(pre){pre=pre||{};document.getElementById('weeked')?.remove();
   const people=PEOPLE.filter(canEd);if(!people.length){toast('You cannot edit a timetable here.');return}
-  let person=people.includes(pre.p)?pre.p:people.includes(S.me)?S.me:people[0],k=pre.k||'O',base=[],eff=[],cur=[],dv=new Date().getDay(),painting=false,cells=new Map();
+  const extra=new Set();let person=people.includes(pre.p)?pre.p:people.includes(S.me)?S.me:people[0],k=pre.k||'O',base=[],eff=[],cur=[],dv=new Date().getDay(),painting=false,cells=new Map();
   const scen=()=>['O','H','F','X'].filter(x=>PLAN[x]&&PLAN[x][person]),nd=()=>k==='F'?1:7,order=()=>k==='F'?[0]:[1,2,3,4,5,6,0],narrow=()=>innerWidth<760;
   const allNames=()=>[...new Set(PLAN.n)].sort((a,b)=>a.localeCompare(b)),dname=d=>k==='F'?'Off Day':['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d];
   const pSel=el('select',{class:'fi','aria-label':'Person','data-tip':'Whose weekly timetable to edit.'},...people.map(n=>el('option',{value:n,text:n,selected:n===person}))),
@@ -2773,14 +2775,19 @@ function weekEd(pre){pre=pre||{};document.getElementById('weeked')?.remove();
     fFrom=el('select',{class:'fi','aria-label':'Range From'},...Array.from({length:48},(_,i)=>el('option',{value:i,text:fm(i)}))),
     fTo=el('select',{class:'fi','aria-label':'Range To'},...Array.from({length:48},(_,i)=>el('option',{value:i+1,text:fm(i+1),selected:i===0}))),
     cFrom=el('select',{class:'fi','aria-label':'Copy From Day','data-tip':'The day to copy.'}),cTo=el('select',{class:'fi','aria-label':'Copy To Days','data-tip':'The days that receive the copy.'}),
-    msg=el('span',{class:'sub',role:'status'}),sum=el('div',{class:'sub'}),tabs=el('div',{class:'row wkt'}),grid=el('div',{class:'wkg'});
+    msg=el('span',{class:'sub',role:'status'}),sum=el('div',{class:'sub'}),tabs=el('div',{class:'row wkt'}),grid=el('div',{class:'wkg'}),xrow=el('div',{class:'row gfr wkx'});
+  function drawX(){extra.delete(person);const others=people.filter(n=>n!==person);
+    if(!others.length){xrow.style.display='none';return}xrow.style.display='';
+    xrow.replaceChildren(el('span',{class:'sub',text:'Also Apply To:'}),...others.map(n=>el('button',{type:'button',class:'btn sm','aria-pressed':String(extra.has(n)),'data-tip':'Gives '+n+' the same changes you paint for '+person+' when you press Save Week. Their other weekly edits are kept.',text:n,onclick:()=>{extra.has(n)?extra.delete(n):extra.add(n);drawX();stat()}})),
+      el('button',{class:'btn sm','data-tip':'Ticks everyone you are allowed to edit.',text:people.length===PEOPLE.length?'Everyone':'All I Can Edit',onclick:()=>{others.forEach(n=>extra.add(n));drawX();stat()}}),
+      el('button',{class:'btn sm','data-tip':'Clears the list so only '+person+' is changed.',text:'Only '+person,onclick:()=>{extra.clear();drawX();stat()}}))}
   const dayOpts=()=>{const o=[['all','All Days'],['wk','Weekdays'],['we','Weekend'],...order().map(d=>[String(d),dname(d)])];return k==='F'?[['0','Off Day']]:o};
   const sel=(s,list,v)=>{s.replaceChildren(...list.map(([a,b])=>el('option',{value:a,text:b,selected:a===v})))},ds=v=>v==='all'?order():v==='wk'?[1,2,3,4,5]:v==='we'?[0,6]:[+v];
   const actName=()=>nNew.value.trim()||bSel.value;
   const ensure=a=>{if(!PLAN.n.includes(a)){PLAN.n.push(a);ttD().cats[a]=nCat.value;bSel.append(el('option',{value:a,text:a}))}else if(nNew.value.trim()&&!ttD().cats[a]&&!FAM.names.includes(a))ttD().cats[a]=nCat.value;if(![...bSel.options].some(o=>o.value===a))bSel.append(el('option',{value:a,text:a}));bSel.value=a;nNew.value=''};
   const lab=(d,i)=>(i===0||cur[d][i]!==cur[d][i-1])?cur[d][i]:'';
   function paintCol(d){for(let i=0;i<48;i++){const c=cells.get(d+'_'+i);if(!c)continue;c.className='wkc b-'+catOf(cur[d][i])+(cur[d][i]!==eff[d][i]?' chg':'')+((i===0||cur[d][i]!==cur[d][i-1])?' st':'');c.textContent=lab(d,i);c.title=fm(i)+' '+cur[d][i]}}
-  function stat(){let n=0;const sets=new Map();for(const d of order())for(let i=0;i<48;i++)if(cur[d][i]!==eff[d][i])n++;sum.textContent=n?n+' half-hour'+(n===1?'':'s')+' changed for '+person+' ('+calLab(k)+'). Nothing is saved until you press Save Week.':'No changes yet. Click or drag across the grid to paint, or fill a range above.'}
+  function stat(){let n=0;const sets=new Map();for(const d of order())for(let i=0;i<48;i++)if(cur[d][i]!==eff[d][i])n++;sum.textContent=n?n+' half-hour'+(n===1?'':'s')+' changed for '+person+(extra.size?' and '+extra.size+(extra.size===1?' other':' others')+' ('+[...extra].join(', ')+')':'')+' ('+calLab(k)+'). Nothing is saved until you press Save Week.':'No changes yet. Click or drag across the grid to paint, or fill a range above.'}
   function setCell(d,i,a){if(cur[d][i]===a)return;cur[d][i]=a;const c=cells.get(d+'_'+i);paintCol(d);stat()}
   function build(){grid.replaceChildren();cells.clear();const days=narrow()&&k!=='F'?[dv===undefined?1:dv]:order();
     grid.style.gridTemplateColumns='46px repeat('+days.length+',minmax(0,1fr))';
@@ -2791,18 +2798,22 @@ function weekEd(pre){pre=pre||{};document.getElementById('weeked')?.remove();
   grid.addEventListener('pointerdown',e=>{const c=e.target.closest('.wkc');if(!c)return;painting=true;e.preventDefault();const a=actName();ensure(a);setCell(+c.dataset.d,+c.dataset.i,a);try{grid.setPointerCapture(e.pointerId)}catch(_){}});
   grid.addEventListener('pointermove',e=>{if(!painting)return;const c=document.elementFromPoint(e.clientX,e.clientY);const q=c&&c.closest&&c.closest('.wkc');if(q)setCell(+q.dataset.d,+q.dataset.i,bSel.value)});
   const stop=()=>{painting=false};grid.addEventListener('pointerup',stop);grid.addEventListener('pointercancel',stop);
-  function load(){person=pSel.value;const sc=scen();if(!sc.includes(k))k=sc[0]||'O';sel(kSel,sc.map(x=>[x,calLab(x)]),k);
+  function load(){person=pSel.value;drawX();const sc=scen();if(!sc.includes(k))k=sc[0]||'O';sel(kSel,sc.map(x=>[x,calLab(x)]),k);
     base=weekBase(person,k)||[];if(!base.length){msg.textContent='This person has no '+calLab(k)+' timetable.';cur=[];grid.replaceChildren();return}
     const g0=PLAN[k]&&PLAN[k][person];eff=g0?g0.map(s=>Array.from(s,c=>PLAN.n[c.charCodeAt(0)-48])):base.map(a=>a.slice());cur=eff.map(a=>a.slice());sel(fDay,dayOpts(),'all');sel(cFrom,order().map(d=>[String(d),dname(d)]),String(order()[0]));sel(cTo,dayOpts().filter(x=>x[0]!=='all').concat(k==='F'?[]:[['all','All Other Days']]),'wk');msg.textContent='';build();stat()}
   const fill=()=>{const a=actName(),s0=+fFrom.value,e0=+fTo.value;if(e0<=s0){msg.textContent='The end must be after the start.';return}ensure(a);for(const d of ds(fDay.value))for(let i=s0;i<e0;i++)cur[d][i]=a;order().forEach(paintCol);msg.textContent='';stat()};
   const copy=()=>{const f=+cFrom.value,t=cTo.value==='all'?order().filter(d=>d!==f):ds(cTo.value).filter(d=>d!==f);for(const d of t)cur[d]=cur[f].slice();order().forEach(paintCol);stat();msg.textContent='Copied '+dname(f)+'.'};
   const doSave=()=>{const sets=new Map();for(const d of order()){const idx=k==='F'?0:d;let i=0;while(i<48){if(cur[d][i]===base[d][i]){i++;continue}const a=cur[d][i];let j=i;while(j<48&&cur[d][j]===a&&cur[d][j]!==base[d][j])j++;const key=a+'|'+i+'|'+j;(sets.get(key)||sets.set(key,{a,s:i,e:j,d:[]}).get(key)).d.push(idx);i=j}}
     const rules=[...sets.values()].map(v=>({id:uid(),t:'set',a:v.a,s:v.s,e:v.e,p:person,k,d:v.d,w:1}));
-    ttD().rules=ttD().rules.filter(r=>!(r.w&&r.p===person&&r.k===k)).concat(rules);ttAfter();toast(rules.length?'Timetable saved for '+person+'.':'No changes to save.');load()};
+    ttD().rules=ttD().rules.filter(r=>!(r.w&&r.p===person&&r.k===k)).concat(rules);
+    const done=[],skip=[];let changed=0;for(let d=0;d<7;d++)for(let i=0;i<48;i++)if(cur[d]&&eff[d]&&cur[d][i]!==eff[d][i])changed++;
+    if(changed)for(const q of extra){if(!(PLAN[k]&&PLAN[k][q])){skip.push(q);continue}const st2=new Map();for(const d of order()){const idx=k==='F'?0:d;let i=0;while(i<48){if(cur[d][i]===eff[d][i]){i++;continue}const a=cur[d][i];let j=i;while(j<48&&cur[d][j]===a&&cur[d][j]!==eff[d][j])j++;const key=a+'|'+i+'|'+j;(st2.get(key)||st2.set(key,{a,s:i,e:j,d:[]}).get(key)).d.push(idx);i=j}}
+      [...st2.values()].forEach(v=>ttD().rules.push({id:uid(),t:'set',a:v.a,s:v.s,e:v.e,p:q,k,d:v.d,w:1}));done.push(q)}
+    ttAfter();toast(rules.length||done.length?'Timetable saved for '+[person,...done].join(', ')+'.'+(skip.length?' '+skip.join(', ')+' has no '+calLab(k)+' timetable, so was left as it was.':''):'No changes to save.');extra.clear();load()};
   const reset=()=>{ttD().rules=ttD().rules.filter(r=>!(r.w&&r.p===person&&r.k===k));ttAfter();toast('Weekly edits removed for '+person+'.');load()};
   const close=()=>{document.getElementById('weeked')?.remove();removeEventListener('resize',rs);removeEventListener('keydown',kd)},rs=()=>{if(cur.length)build()},kd=e=>{if(e.key==='Escape')close()};
   const box=el('div',{id:'weeked',role:'dialog','aria-label':'Edit Week'},el('div',{class:'dyh'},el('b',{text:'Edit Week'}),el('span',{class:'sp'}),el('button',{class:'btn pri','data-tip':'Saves this weekly timetable. It repeats every week, forever.',text:'Save Week',onclick:doSave}),el('button',{class:'btn','data-tip':'Takes away every weekly edit made here for this person and timetable.',text:'Reset Week',onclick:reset}),el('button',{class:'btn','data-tip':'Closes without saving. Escape does the same.',text:'Close',onclick:close})),
-    el('div',{class:'row gfr'},el('label',{class:'sub gfl'},'Person',pSel),el('label',{class:'sub gfl'},'Timetable',kSel),el('label',{class:'sub gfl'},'Brush',bSel),el('label',{class:'sub gfl'},'New Activity',nNew),el('label',{class:'sub gfl'},'Group',nCat)),
+    el('div',{class:'row gfr'},el('label',{class:'sub gfl'},'Person',pSel),el('label',{class:'sub gfl'},'Timetable',kSel),el('label',{class:'sub gfl'},'Brush',bSel),el('label',{class:'sub gfl'},'New Activity',nNew),el('label',{class:'sub gfl'},'Group',nCat)),xrow,
     el('div',{class:'row gfr dyf'},el('span',{class:'sub',text:'Fill Range:'}),fDay,fFrom,fTo,el('button',{class:'btn sm','data-tip':'Puts the brush activity into the chosen days and times.',text:'Fill Range',onclick:fill}),el('span',{class:'sub',text:'Copy Day:'}),cFrom,cTo,el('button',{class:'btn sm','data-tip':'Copies one whole day onto the chosen days.',text:'Copy Day',onclick:copy}),msg),
     sum,tabs,grid,el('div',{class:'sub',text:'Weekly changes repeat every week with no end. To change one date only, use Edit A Day.'}));
   pSel.onchange=()=>{k='O';load()};kSel.onchange=()=>{k=kSel.value;load()};
@@ -2831,7 +2842,10 @@ function dayEd(pre){pre=pre||{};const old=document.getElementById('dayed');if(ol
   const fwd=ds=>new Date(ds+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),wd=ds=>new Date(ds+'T12:00').getDay();
   const pSel=el('select',{class:'fi','aria-label':'Person','data-tip':'Whose day to edit.'},...PEOPLE.filter(canEd).map(n=>el('option',{value:n,text:n,selected:n===person}))),
     dIn=el('input',{type:'date',class:'fi','aria-label':'Date',value:date,'data-tip':'The day to edit.'}),
-    who2=el('select',{class:'fi','aria-label':'Applies To','data-tip':'Apply the change to this person only, or to everyone.'},el('option',{value:'one',text:'This Person Only'}),...(PEOPLE.every(canEd)?[el('option',{value:'all',text:'Everyone'})]:[]));
+    edP=PEOPLE.filter(canEd),pk=new Set(),pkRow=el('div',{class:'row gfr'}),
+    who2=el('select',{class:'fi','aria-label':'Applies To','data-tip':'Apply the change to this person only, to everyone you can edit, or to people you choose.'},el('option',{value:'one',text:'This Person Only'}),...(edP.length>1?[el('option',{value:'mine',text:edP.length===PEOPLE.length?'Everyone':'Everyone I Can Edit'}),el('option',{value:'pick',text:'Choose People'})]:[]));
+  const whoList=()=>who2.value==='mine'?edP.slice():who2.value==='pick'?[person,...[...pk].filter(n=>n!==person)]:[person];
+  function drawPk(){pkRow.style.display=who2.value==='pick'?'':'none';pk.delete(person);pkRow.replaceChildren(el('span',{class:'sub',text:'Also Apply To:'}),...edP.filter(n=>n!==person).map(n=>el('button',{type:'button',class:'btn sm','aria-pressed':String(pk.has(n)),'data-tip':'Tick to give '+n+' the same change.',text:n,onclick:()=>{pk.has(n)?pk.delete(n):pk.add(n);drawPk();try{sum()}catch(e){}}})))}
   const grid=el('div',{class:'dyg'}),sel=[];
   const opts=sv=>allNames().map(n=>el('option',{value:n,text:n,selected:n===sv}));
   function load(){person=pSel.value;date=dIn.value||date;base=effective(person,date);cur=base.slice();grid.replaceChildren();sel.length=0;
@@ -2854,19 +2868,19 @@ function dayEd(pre){pre=pre||{};const old=document.getElementById('dayed');if(ol
   function runs(){const out=[];for(let i=0;i<48;i++){if(cur[i]===base[i])continue;const l=out[out.length-1];if(l&&l.a===cur[i]&&l.e===i)l.e=i+1;else out.push({a:cur[i],s:i,e:i+1})}return out}
   function target(){if(scope==='day')return{dt:[date]};if(scope==='wd')return{d:[wd(date)]};if(scope==='days')return{d:wsel()};return{dt:dsel().concat(dsel().includes(date)?[]:[date])}}
   function sum(){const n=runs().length,t=target(),ok=n&&((t.d&&t.d.length)||(t.dt&&t.dt.length));
-    sm.textContent=!n?'No changes yet. Pick an activity for any half hour, or fill a range above.':'This will change '+n+(n===1?' time block':' time blocks')+' for '+(who2.value==='all'?'everyone':person)+': '+(t.dt?'on '+t.dt.length+(t.dt.length===1?' date':' dates'):ttDays(t.d||[])+', every week, forever')+'.';save1.disabled=!ok}
+    sm.textContent=!n?'No changes yet. Pick an activity for any half hour, or fill a range above.':'This will change '+n+(n===1?' time block':' time blocks')+' for '+(who2.value==='one'?person:whoList().join(', '))+': '+(t.dt?'on '+t.dt.length+(t.dt.length===1?' date':' dates'):ttDays(t.d||[])+', every week, forever')+'.';save1.disabled=!ok}
   const save1=el('button',{class:'btn pri','data-tip':'Applies the changes now. You can take them away in Adjust Timetable.',text:'Save Day',onclick:()=>{const t=target();if(!(t.d&&t.d.length)&&!(t.dt&&t.dt.length)){msg.textContent='Choose at least one weekday or date.';return}
-      const p=who2.value==='all'?'all':person;runs().forEach(r=>{const o=Object.assign({t:'set',a:r.a,s:r.s,e:r.e,p,k:'all'},t);ttD().rules.push(Object.assign({id:uid()},o))});ttAfter();document.getElementById('dayed')?.remove();toast('Timetable updated. Press Publish Plan To Cloud to send it to the family web.')}}),
+      const who=whoList();runs().forEach(r=>who.forEach(p=>{const o=Object.assign({t:'set',a:r.a,s:r.s,e:r.e,p,k:'all'},t);ttD().rules.push(Object.assign({id:uid()},o))}));ttAfter();document.getElementById('dayed')?.remove();toast('Timetable updated for '+who.join(', ')+'.')}}),
     rst=el('button',{class:'btn','data-tip':'Takes away every one-date change made to this day for this person.',text:'Reset This Day',onclick:()=>{const ds=date;ttD().rules=ttD().rules.filter(r=>!(r.dt&&r.dt.includes(ds)&&r.dt.length===1&&(r.p==='all'||r.p===person)));ttAfter();load();toast('This day is back to its usual timetable.')}}),
     cl=el('button',{class:'btn','data-tip':'Closes without saving. Escape does the same.',text:'Cancel',onclick:()=>document.getElementById('dayed')?.remove()}),
     fl=el('button',{class:'btn sm','data-tip':'Puts the chosen activity into the time range.',text:'Fill Range',onclick:fill}),title=el('h2',{text:' ',style:'margin:0'});
   const box=el('div',{id:'dayed',role:'dialog','aria-label':'Edit A Day'},el('div',{class:'dyh'},el('b',{text:'Edit A Day'}),title,el('span',{class:'sp'}),cl),
-    el('div',{class:'row gfr'},el('label',{class:'sub gfl'},'Person',pSel),el('label',{class:'sub gfl'},'Date',dIn),el('label',{class:'sub gfl'},'Applies To',who2)),
+    el('div',{class:'row gfr'},el('label',{class:'sub gfl'},'Person',pSel),el('label',{class:'sub gfl'},'Date',dIn),el('label',{class:'sub gfl'},'Applies To',who2)),pkRow,
     el('div',{class:'row gfr dyf'},el('span',{class:'sub',text:'Quick Fill:'}),rFrom,rTo,rAct,rNew,rCat,fl,msg),grid,
     el('div',{class:'dyf2'},el('b',{text:'How Long Should It Last?'}),el('div',{class:'row gfr'},...sb),wr,dr,sm,el('div',{class:'row'},save1,rst,cl),el('div',{class:'sub',text:'Weekly choices repeat every week with no end. Off days keep their own timetable unless all seven weekdays are ticked. Times move in 30-minute steps.'})));
-  pSel.onchange=load;dIn.onchange=()=>{if(dIn.value)load()};
+  pSel.onchange=()=>{load();drawPk()};who2.onchange=()=>{drawPk();sum()};dIn.onchange=()=>{if(dIn.value)load()};
   document.body.append(box);box.addEventListener('keydown',e=>{if(e.key==='Escape')box.remove()});
-  if(pre.dates)dates=pre.dates.slice();vis();drawDates();load();setTimeout(()=>{try{pSel.focus()}catch(e){}},30)}
+  if(pre.dates)dates=pre.dates.slice();vis();drawDates();load();drawPk();setTimeout(()=>{try{pSel.focus()}catch(e){}},30)}
 function ttFilterUi(){if(!UI.wfa)return;const wf=S.wf=S.wf||{a:'',f:'',t:''};const sig=PLAN.n.join('|');if(UI.wfs!==sig){UI.wfs=sig;UI.wfa.replaceChildren(el('option',{value:'',text:'All Activities'}),...[...new Set(PLAN.n)].sort((a,b)=>a.localeCompare(b)).map(n=>el('option',{value:n,text:n})))}
   UI.wfa.value=wf.a||'';UI.wff.value=wf.f===''||wf.f==null?'':wf.f;UI.wft.value=wf.t===''||wf.t==null?'':wf.t;UI.wfx.style.display=(wf.a||wf.f!==''&&wf.f!=null||wf.t!==''&&wf.t!=null)?'':'none'}
 function weekStart(off){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-d.getDay()+(off||0)*7);return d}
